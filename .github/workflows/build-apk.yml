@@ -1,0 +1,89 @@
+name: Build J.O.H.N.-117 Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'john117-android-apk-builder*.zip'
+      - '.github/workflows/build-apk.yml'
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Compile Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Android project from ZIP
+        run: |
+          ZIP_FILE="$(find . -maxdepth 1 -name 'john117-android-apk-builder*.zip' | head -n 1)"
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found archive: $ZIP_FILE"
+            rm -rf _apk_build && mkdir -p _apk_build
+            unzip -o "$ZIP_FILE" -d _apk_build -x ".github/*"
+            if [ -f _apk_build/build.gradle ]; then
+              PROJECT_DIR="_apk_build"
+            else
+              GRADLE_FILE="$(find _apk_build -maxdepth 2 -name build.gradle | head -n 1)"
+              if [ -z "$GRADLE_FILE" ]; then
+                echo "::error::Could not find build.gradle inside $ZIP_FILE."
+                exit 1
+              fi
+              PROJECT_DIR="$(dirname "$GRADLE_FILE")"
+            fi
+          elif [ -f build.gradle ]; then
+            PROJECT_DIR="."
+          else
+            echo "::error::Neither john117-android-apk-builder*.zip nor build.gradle found in repo root."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Using project directory: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 34 & Build Tools
+        run: |
+          sdkmanager --licenses || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --stacktrace --no-daemon
+
+      - name: Rename and verify APK
+        run: |
+          ls -lh "$PROJECT_DIR/app/build/outputs/apk/debug/"
+          cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" JOHN-117-Hub-debug.apk
+          ls -lh JOHN-117-Hub-debug.apk
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JOHN-117-Hub-debug-apk
+          path: JOHN-117-Hub-debug.apk
+          retention-days: 30
+          
