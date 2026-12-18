@@ -9,7 +9,7 @@ on:
       - 'app/**'
       - 'build.gradle'
       - 'settings.gradle'
-      - '[invalid URL]'
+      - 'gradle.properties'
   workflow_dispatch:
 
 permissions:
